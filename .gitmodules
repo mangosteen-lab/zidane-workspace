@@ -1,0 +1,16 @@
+[submodule "zidane-agent"]
+	path = zidane-agent
+	url = git@github.com:mangosteen-lab/zidane-agent.git
+	branch = main
+[submodule "zidane-backend"]
+	path = zidane-backend
+	url = git@github.com:mangosteen-lab/zidane-backend.git
+	branch = main
+[submodule "zidane-web"]
+	path = zidane-web
+	url = git@github.com:mangosteen-lab/zidane-web.git
+	branch = main
+[submodule "zidane-resource"]
+	path = zidane-resource
+	url = git@github.com:mangosteen-lab/zidane-resource.git
+	branch = master

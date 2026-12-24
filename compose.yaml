@@ -1,0 +1,115 @@
+# The Zidane stack: MongoDB, Redis, the control plane, the console, and — behind the
+# `agent` profile — one containerized agent.
+#
+#   cp .env.example .env     # then replace every placeholder
+#   docker compose up --build -d
+#   docker compose --profile agent up --build -d agent
+#
+# Durable state is bind-mounted under ${ZIDANE_DATA_DIR} (./data by default) rather than
+# kept in named volumes, so a backup is `tar` over one directory and nothing survives a
+# `docker compose down -v` that the directory does not also hold. Redis is deliberately
+# absent from it: it carries rate-limit counters, presence leases and pub/sub routing and
+# nothing unique, so it is configured not to persist at all and is safe to rebuild.
+name: zidane
+
+services:
+  # Every image here runs as uid 999, and a bind mount Docker creates for us is owned by
+  # root — so an unprivileged container would find its own state directory unwritable.
+  # This one-shot service creates the directories and hands them over before anything
+  # else starts. On an SELinux host add `:z` to each bind mount below as well.
+  prepare:
+    image: alpine:3.21
+    user: "0:0"
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        mkdir -p /data/mongo /data/backend /data/agent
+        chown 999:999 /data/mongo /data/backend /data/agent
+        chmod 0750 /data/mongo /data/backend
+        chmod 0700 /data/agent
+    volumes:
+      - ${ZIDANE_DATA_DIR:-./data}:/data
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${ZIDANE_MONGO_USERNAME:-zidane}
+      MONGO_INITDB_ROOT_PASSWORD: ${ZIDANE_MONGO_PASSWORD:?set ZIDANE_MONGO_PASSWORD}
+    volumes:
+      - ${ZIDANE_DATA_DIR:-./data}/mongo:/data/db
+    healthcheck:
+      # Double quotes, not single: the shell must expand these, and a single-quoted
+      # $${VAR} reaches mongosh as a literal and authenticates as nobody.
+      test: ["CMD-SHELL", "mongosh --quiet --username \"$$MONGO_INITDB_ROOT_USERNAME\" --password \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval 'db.adminCommand({ping:1})' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${ZIDANE_REDIS_PASSWORD:?set ZIDANE_REDIS_PASSWORD}
+    command: ["sh", "-c", "exec redis-server --save '' --appendonly no --requirepass \"$$REDIS_PASSWORD\""]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./zidane-backend
+    restart: unless-stopped
+    environment:
+      ZIDANE_MONGO_URI: mongodb://${ZIDANE_MONGO_USERNAME:-zidane}:${ZIDANE_MONGO_PASSWORD}@mongo:27017/zidane?authSource=admin
+      ZIDANE_MONGO_DB: zidane
+      ZIDANE_REDIS_URL: redis://:${ZIDANE_REDIS_PASSWORD}@redis:6379/0
+      ZIDANE_MASTER_KEY: ${ZIDANE_MASTER_KEY:?set ZIDANE_MASTER_KEY}
+      ZIDANE_PUBLIC_URL: ${ZIDANE_PUBLIC_URL:-http://web:17000}
+      ZIDANE_CORS_ORIGINS: ${ZIDANE_CORS_ORIGINS:-http://127.0.0.1:17000,http://localhost:17000}
+      ZIDANE_AGENT_LATEST_VERSION: ${ZIDANE_AGENT_LATEST_VERSION:-}
+    volumes:
+      # Portable agent archive payloads. Their metadata lives in MongoDB, so this
+      # directory and the database are backed up and restored together.
+      - ${ZIDANE_DATA_DIR:-./data}/backend:/var/lib/zidane
+    ports:
+      - "${ZIDANE_BACKEND_PORT:-17001}:17001"
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build: ./zidane-web
+    restart: unless-stopped
+    environment:
+      ZIDANE_WEB_PORT: 17000
+      ZIDANE_BACKEND_URL: http://backend:17001
+    ports:
+      - "${ZIDANE_WEB_PORT:-17000}:17000"
+    depends_on:
+      backend: { condition: service_healthy }
+
+  agent:
+    profiles: ["agent"]
+    build: ./zidane-agent
+    restart: unless-stopped
+    environment:
+      ZIDANE_AGENT_SERVER_URL: ws://backend:17001/ws/agent
+      ZIDANE_AGENT_API_KEY: ${ZIDANE_AGENT_API_KEY:-}
+      ZIDANE_AGENT_NAME: ${ZIDANE_AGENT_NAME:-docker-agent}
+      ZIDANE_AGENT_DESCRIPTION: ${ZIDANE_AGENT_DESCRIPTION:-Containerized autonomous Pi agent}
+      ZIDANE_AGENT_CAPACITY: ${ZIDANE_AGENT_CAPACITY:-5}
+    volumes:
+      # Skills, SOUL.md, memory, knowledge, config maps, crontab, follow-ups, Pi
+      # sessions and every workspace. This is the agent's whole durable identity —
+      # back it up, or take a portable export from the console.
+      - ${ZIDANE_DATA_DIR:-./data}/agent:/var/lib/zidane-agent
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+      backend: { condition: service_healthy }

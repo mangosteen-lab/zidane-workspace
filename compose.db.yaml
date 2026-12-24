@@ -1,0 +1,54 @@
+# Datastores only — MongoDB and Redis backed by the pre-existing directories
+# under /opt/mangosteen. Nothing else from compose.yaml is started here.
+#
+#   docker compose -f compose.db.yaml up -d
+#   docker compose -f compose.db.yaml down
+#
+# The bind-mounted /opt/mangosteen/mongodb carries no admin.system.users, so
+# mongod runs without authentication. Set ZIDANE_MONGO_AUTH=1 only after
+# creating a root user (see the note at the bottom of this file).
+name: zidane-db
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    environment:
+      # Honoured only when /data/db is empty; the existing directory is not.
+      MONGO_INITDB_ROOT_USERNAME: ${ZIDANE_MONGO_USERNAME:-zidane}
+      MONGO_INITDB_ROOT_PASSWORD: ${ZIDANE_MONGO_PASSWORD:-}
+      ZIDANE_MONGO_AUTH: ${ZIDANE_MONGO_AUTH:-}
+    command: ["sh", "-c", "exec mongod --bind_ip_all $${ZIDANE_MONGO_AUTH:+--auth}"]
+    volumes:
+      - /opt/mangosteen/mongodb:/data/db
+    ports:
+      - "${ZIDANE_MONGO_PORT:-17017}:27017"
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.adminCommand({ping:1})' >/dev/null || mongosh --quiet --username \"$${MONGO_INITDB_ROOT_USERNAME}\" --password \"$${MONGO_INITDB_ROOT_PASSWORD}\" --authenticationDatabase admin --eval 'db.adminCommand({ping:1})' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${ZIDANE_REDIS_PASSWORD:-}
+    # appendonly stays on: /opt/mangosteen/redis already holds an AOF.
+    command: ["sh", "-c", "exec redis-server --dir /data --appendonly yes $${REDIS_PASSWORD:+--requirepass \"$$REDIS_PASSWORD\"}"]
+    volumes:
+      - /opt/mangosteen/redis:/data
+    ports:
+      - "${ZIDANE_REDIS_PORT:-17079}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli $${REDIS_PASSWORD:+-a \"$$REDIS_PASSWORD\"} --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+# To switch MongoDB on to authentication:
+#   1. docker compose -f compose.db.yaml up -d          (starts without --auth)
+#   2. docker compose -f compose.db.yaml exec mongo mongosh admin --eval \
+#        'db.createUser({user:"zidane",pwd:"<password>",roles:["root"]})'
+#   3. put ZIDANE_MONGO_AUTH=1 and ZIDANE_MONGO_PASSWORD=<password> in .env
+#   4. docker compose -f compose.db.yaml up -d --force-recreate mongo
