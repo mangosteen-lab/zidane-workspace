@@ -1,5 +1,8 @@
 # Zidane
 
+**Project page: <https://mangosteen-lab.github.io/zidane-preview/>** — what it is, how it
+works, and what the console looks like, with screenshots.
+
 Zidane is an agent-first system built around autonomous Pi coding agents:
 
 - `zidane-agent` embeds the Pi coding-agent SDK, owns sessions and workspaces, and runs
@@ -10,10 +13,12 @@ Zidane is an agent-first system built around autonomous Pi coding agents:
 
 The former server-side jobs, scheduler, workflows, tasks, and hub are intentionally gone.
 
-The three components are git submodules of this workspace, so clone it with them:
+Each component is a git submodule of this workspace — the three above, plus
+`zidane-resource` (shareable skills, config maps and knowledge) and `zidane-preview` (the
+project page). Clone it with them:
 
 ```bash
-git clone --recurse-submodules git@github.com:mangosteen-lab/zidane-workspace.git
+git clone --recurse-submodules https://github.com/mangosteen-lab/zidane-workspace.git
 # after a plain clone:
 git submodule update --init --recursive
 ```

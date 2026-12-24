@@ -14,3 +14,7 @@
 	path = zidane-resource
 	url = https://github.com/mangosteen-lab/zidane-resource.git
 	branch = master
+[submodule "zidane-preview"]
+	path = zidane-preview
+	url = https://github.com/mangosteen-lab/zidane-preview.git
+	branch = main
