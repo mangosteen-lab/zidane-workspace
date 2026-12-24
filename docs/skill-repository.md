@@ -112,8 +112,8 @@ A config map is the same document the agent stores:
     "title": "Confluence",
     "description": "Confluence is a collaboration tool …",
     "normal_values": {
-        "CONFLUENCE_URL": "https://microstrategy.atlassian.net",
-        "CONFLUENCE_USER": "qhu@microstrategy.com"
+        "CONFLUENCE_URL": "https://example.atlassian.net",
+        "CONFLUENCE_USER": "engineer@example.com"
     },
     "secret_values": ["CONFLUENCE_TOKEN"]
 }
