@@ -18,6 +18,11 @@ For any multi-replica or production deployment, keep `ZIDANE_MASTER_KEY` in an e
 secret manager and make it identical on every server replica. Losing it makes encrypted
 MongoDB secrets unrecoverable. Do not store real secret values in config maps.
 
+MongoDB and Redis are published on `127.0.0.1:17017` and `127.0.0.1:17079` for the
+backend's test suite — loopback only, because the backend itself reaches both over the
+Compose network and a database on the host's routable address serves nobody. Both require
+authentication, so the tests need credentials from `.env`; see CLAUDE.md for the exports.
+
 ## Backup and restore
 
 Back up MongoDB and `data/backend` (the archive payloads) together — the metadata for an

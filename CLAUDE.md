@@ -42,7 +42,15 @@ make check                      # ruff format --check + ruff check + pytest  (= 
 uv run --locked pytest -q tests/test_unit.py::test_password_hashes_are_salted_and_verified
 ```
 Tests need a live MongoDB on `127.0.0.1:17017` and Redis on `127.0.0.1:17079`
-(override with `ZIDANE_TEST_MONGO_URI` / `ZIDANE_TEST_REDIS_URL`). `tests/conftest.py`
+(override with `ZIDANE_TEST_MONGO_URI` / `ZIDANE_TEST_REDIS_URL`). The Compose stack
+publishes both on those ports, on loopback only — but **with authentication**, which the
+bare default URIs do not carry, so export them from `.env`:
+
+```bash
+set -a; . ./.env; set +a
+export ZIDANE_TEST_MONGO_URI="mongodb://$ZIDANE_MONGO_USERNAME:$ZIDANE_MONGO_PASSWORD@127.0.0.1:17017/?authSource=admin"
+export ZIDANE_TEST_REDIS_URL="redis://:$ZIDANE_REDIS_PASSWORD@127.0.0.1:17079/15"
+``` `tests/conftest.py`
 creates a uniquely-named database and uses Redis db 15, dropping both afterwards.
 OpenAPI UI: `http://127.0.0.1:17001/docs`.
 

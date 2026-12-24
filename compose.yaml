@@ -40,6 +40,12 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${ZIDANE_MONGO_PASSWORD:?set ZIDANE_MONGO_PASSWORD}
     volumes:
       - ${ZIDANE_DATA_DIR:-./data}/mongo:/data/db
+    # Bound to the loopback interface, not 0.0.0.0: the backend reaches MongoDB over the
+    # compose network and does not need this at all. It is published for the backend's
+    # test suite, which connects to 127.0.0.1:17017 — so localhost is the whole audience,
+    # and a database listening on the host's routable address is not.
+    ports:
+      - "127.0.0.1:${ZIDANE_MONGO_PORT:-17017}:27017"
     healthcheck:
       # Double quotes, not single: the shell must expand these, and a single-quoted
       # $${VAR} reaches mongosh as a literal and authenticates as nobody.
@@ -56,6 +62,9 @@ services:
     environment:
       REDIS_PASSWORD: ${ZIDANE_REDIS_PASSWORD:?set ZIDANE_REDIS_PASSWORD}
     command: ["sh", "-c", "exec redis-server --save '' --appendonly no --requirepass \"$$REDIS_PASSWORD\""]
+    # Loopback only, for the same reason as MongoDB above.
+    ports:
+      - "127.0.0.1:${ZIDANE_REDIS_PORT:-17079}:6379"
     healthcheck:
       test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
       interval: 10s
